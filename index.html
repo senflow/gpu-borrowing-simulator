@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>借卡实验室 · GPU 计费模拟</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f5f1;
+      color: #142e2b;
+      font:
+        14px/1.6 system-ui,
+        sans-serif;
+    }
+    header,
+    main {
+      max-width: 1560px;
+      margin: auto;
+      padding: 22px 3%;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid #ced7d1;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 23px;
+      letter-spacing: -0.6px;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 285px minmax(0, 1fr);
+      gap: 24px;
+    }
+    article,
+    aside {
+      background: white;
+      border: 1px solid #dce2db;
+      border-radius: 14px;
+      padding: 18px;
+      min-width: 0;
+    }
+    aside {
+      align-self: start;
+    }
+    article {
+      margin-bottom: 16px;
+    }
+    small,
+    p,
+    footer {
+      color: #566e69;
+      font-size: 13px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border-radius: 7px;
+      border: 1px solid #ced9d4;
+      padding: 6px 9px;
+      background: white;
+      color: inherit;
+    }
+    button,
+    select,
+    summary,
+    tr[data-i] {
+      cursor: pointer;
+    }
+    button:hover,
+    tr[data-i]:hover,
+    .chosen {
+      background: #e6f5ee;
+    }
+    #go {
+      background: #076b58;
+      color: white;
+      border: 0;
+      padding: 10px 22px;
+      font-weight: 600;
+    }
+    summary {
+      font-weight: 600;
+      padding: 12px 0;
+    }
+    details {
+      border-bottom: 1px solid #e3e9e4;
+      padding-bottom: 6px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 9px;
+      font-size: 13px;
+    }
+    label input,
+    label select {
+      width: 102px;
+    }
+    #trace {
+      width: 100%;
+      margin: 8px 0;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      padding: 10px 9px;
+      border-bottom: 1px solid #e4ebe6;
+    }
+    th {
+      color: #56706b;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    section {
+      overflow: auto;
+      margin: 10px 0;
+    }
+    #status {
+      padding: 10px 0 16px;
+      font-size: 14px;
+      color: #895111;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin: 15px 0;
+    }
+    .cards div {
+      padding: 12px;
+      background: #f2f7f4;
+      border-radius: 9px;
+    }
+    b {
+      display: block;
+      font-size: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+    canvas {
+      width: 100%;
+      height: 180px;
+    }
+    #scrub {
+      width: 100%;
+      accent-color: #076b58;
+    }
+    #position {
+      font-variant-numeric: tabular-nums;
+    }
+    footer {
+      padding: 7px;
+    }
+    @media (max-width: 850px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      header,
+      main {
+        padding: 14px;
+      }
+      aside {
+        max-height: 390px;
+        overflow: auto;
+      }
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .info {
+      font-size: 12px;
+      color: #28594c;
+      background: #f0f6f2;
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+    #services {
+      font-size: 13px;
+    }
+  </style>
+  <header>
+    <h1>借卡实验室 · GPU 计费模拟</h1>
+    <nav>
+      <button id="reset">恢复默认</button
+      ><button id="save">导出完整 JSON</button
+      ><button id="go">运行对照 →</button>
+    </nav>
+  </header>
+  <main>
+    <aside>
+      <h2>工作负载</h2>
+      <select id="trace"></select>
+      <p id="source"></p>
+      <label style="margin-top: 16px"
+        >PD 分离
+        <select id="pd">
+          <option value="no">关闭 · 混部</option>
+          <option value="yes">开启 · 1P1D</option>
+        </select>
+      </label>
+      <p id="pdBudget"></p>
+      <div id="settings"></div>
+    </aside>
+    <div>
+      <div id="status" role="status"></div>
+      <article>
+        <div class="row">
+          <h2>方案对照</h2>
+          <button id="csv">导出对照 CSV</button>
+        </div>
+        <section><table id="compare"></table></section>
+        <p>
+          点选一行查看账单和回放。成本与收入按本次窗口结算，单位为元。利用率为模拟计算忙时占比。
+        </p>
+      </article>
+      <article>
+        <div class="row">
+          <h2 id="detail"></h2>
+          <button id="bill">逐请求 CSV</button>
+        </div>
+        <div id="money" class="cards"></div>
+        <p id="ledger"></p>
+        <section><table id="quality"></table></section>
+        <details>
+          <summary>各服务的卡位与请求</summary>
+          <section><table id="services"></table></section>
+        </details>
+        <p>
+          分位数基于已完成请求。联合达标率包含全部到达请求，未完成计入分母。
+        </p>
+      </article>
+      <article>
+        <div class="row">
+          <h2>KV 预留回放 · GiB</h2>
+          <button id="play">播放</button>
+        </div>
+        <p>
+          <span style="color: #06745c">● 热服务本地</span>　<span
+            style="color: #3c63bf"
+            >● 冷服务合计</span
+          >　<span style="color: #b26016">● 热服务借用</span>　<span
+            style="color: #8347aa"
+            >● 热服务总量</span
+          >
+        </p>
+        <canvas width="1100" height="220" id="chart"></canvas
+        ><input type="range" min="0" id="scrub" />
+        <p id="position"></p>
+      </article>
+      <footer id="ref"></footer>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const names = {
+      single: "各服务独占",
+      exclusive: "多副本独占",
+      elastic: "按需加卡",
+      static: "分区空闲优先",
+      time: "AF 时间共享",
+      space: "AF 空间隔离",
+      memory: "远端 KV 读取",
+      guard: "AF 时限保护",
+    };
+    const groups = {
+      回放与采样: {
+        seconds: "到达窗口 s",
+        drain: "排空 s",
+        seed: "随机种子",
+        sample: "Azure 采样率",
+        qps_a: "每个热服务 QPS",
+        qps_b: "每个冷服务 QPS",
+      },
+      集群与模型: {
+        nodes: "节点数",
+        cards: "每节点 GPU",
+        cores: "每节点 CPU 核",
+        gpu: "GPU 型号",
+        memory: "显存 GiB",
+        speed: "相对速度",
+        cpu_us: "CPU 基准 μs/token",
+        hot: "热服务数",
+        model_a: "热模型 A",
+        cold: "冷服务数",
+        model_b: "冷模型 B",
+      },
+      租金与分成: {
+        price: "整卡租金 元/小时",
+        pricing: "借用计价",
+        fixed: "借用 元/小时",
+        commission: "平台抽成 %",
+        memory_rate: "显存 元/GiB·时",
+        compute_rate: "计算 元/卡时",
+        traffic_rate: "传输 元/GiB",
+      },
+      借用与互联: {
+        loan: "每冷卡上限 GiB",
+        reserve: "冷卡保留 GiB",
+        share: "隔离计算份额",
+        recall: "归还方式",
+        link: "同节点 GiB/s",
+        network: "跨节点 GiB/s",
+        latency: "单次延迟 μs",
+        overlap: "通信重叠比例",
+      },
+      集群需求: {
+        demand_mode: "剩余 GPU 用途",
+        demand: "需求 卡当量",
+        duration: "平均租期 s",
+        wait: "最长等待 s",
+        external_busy: "外租忙时比例",
+      },
+      推理细节: {
+        batch: "并发上限",
+        chunk: "Prefill 分块",
+        quantum: "每步 token",
+      },
+      "联合 SLO": {
+        ttft: "首字 s",
+        tpot: "平均间隔 s",
+        gap: "最大间隔 s",
+        e2e: "完成时限 s",
+        target: "最低达标率",
+      },
+    };
+    const models = ["3B", "7B", "14B", "32B"];
+    const choices = {
+      gpu: ["V100", "A100", "H100", "Custom"],
+      model_a: models,
+      model_b: models,
+      demand_mode: {saturated:"需求饱和 · 同类服务",limited:"有限需求 · 随机外租",none:"无额外需求 · 空闲"},
+      pricing: { fixed: "按时间", usage: "按资源" },
+      recall: { drain: "排空", migrate: "迁移", preempt: "中止" },
+    };
+    let profiles, config, report, current, timer, tableData;
+    function init() {
+      $("trace").innerHTML = Object.entries({
+        2700: "百炼 · 45 分钟",
+        3600: "百炼 · 60 分钟",
+        5100: "百炼 · 85 分钟",
+        6600: "百炼 · 110 分钟",
+        thinking: "百炼 · Thinking / Coder",
+        azure: "Azure · 对话 / 代码",
+        synthetic: "合成 · 泊松到达",
+      })
+        .map(([k, v]) => '<option value="' + k + '">' + v + "</option>")
+        .join("");
+      $("trace").value = config.trace;
+      $("settings").innerHTML = Object.entries(groups)
+        .map(
+          ([title, fields], i) =>
+            "<details " +
+            (i === 0 ? "open" : "") +
+            "><summary>" +
+            title +
+            "</summary>" +
+            Object.entries(fields)
+              .map(([k, v]) => {
+                let a = choices[k];
+                if (Array.isArray(a))
+                  a = Object.fromEntries(a.map((t) => [t, t]));
+                return (
+                  "<label>" +
+                  v +
+                  (a
+                    ? '<select id="' +
+                      k +
+                      '">' +
+                      Object.entries(a)
+                        .map(
+                          ([x, y]) =>
+                            '<option value="' + x + '">' + y + "</option>",
+                        )
+                        .join("") +
+                      "</select>"
+                    : '<input type="number" min="0" step="any" id="' +
+                      k +
+                      '">') +
+                  "</label>"
+                );
+              })
+              .join("") +
+            "</details>",
+        )
+        .join("");
+      for (const [k, v] of Object.entries(config))
+        if ($(k))
+          $(k).value =
+            k === "pd" ? (v ? "yes" : "no") : k === "commission" ? v * 100 : v;
+      for (const [id, anchor] of [
+        ["capacity", "model_b"],
+        ["demandHint", "demand_mode"],
+        ["priceHint", "traffic_rate"],
+        ["links", "network"],
+      ]) {
+        $(anchor)
+          .closest("label")
+          .insertAdjacentHTML(
+            "afterend",
+            '<p class="info" id="' + id + '"></p>',
+          );
+      }
+      $("pd").onchange = refresh;
+      $("settings").oninput = refresh;
+      $("settings").onchange = refresh;
+      $("trace").onchange = () => {
+        refresh();
+        $("source").textContent =
+          {
+            azure: "独立日期相对对齐，按请求采样。最多 1800 秒。",
+            thinking: "独立流相对对齐，最多 3900 秒。",
+            synthetic: "合成输入和到达，可调 QPS。",
+          }[$("trace").value] ||
+          "Coder / TraceA 文本，已抽样的独立流相对对齐。最多 300 秒。";
+      };
+      $("trace").onchange();
+    }
+    function refresh() {
+      const number = (k) => $(k).valueAsNumber;
+      const show = (key, visible) =>
+        ($(key).closest("label").hidden = !visible);
+      const trace = $("trace").value;
+      show("sample", trace === "azure");
+      for (const k of ["qps_a", "qps_b"]) show(k, trace === "synthetic");
+      const max =
+        { azure: 1800, thinking: 3900, synthetic: 86400 }[trace] || 300;
+      $("seconds").max = max;
+      const separated = $("pd").value === "yes";
+      const required = (number("hot") + number("cold")) * (separated ? 2 : 1);
+      const preset = profiles.presets[$("gpu").value];
+      for (const k of ["memory", "speed", "cpu_us", "link", "network"])
+        show(k, !preset);
+      if (preset)
+        for (const k of ["memory", "speed", "link", "network"])
+          $(k).value = preset[k];
+      const cross = required > number("cards") && number("nodes") > 1;
+      show("network", !preset && cross);
+      show("link", !preset && number("cards") > 1);
+      $("links").hidden = !preset;
+      $("links").textContent = [
+        number("cards") > 1 ? "同节点 " + number("link") + " GiB/s" : "",
+        cross ? "跨节点 " + number("network") + " GiB/s" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      let free = number("nodes") * number("cards") - required;
+      $("pdBudget").textContent =
+        (separated ? "每服务 2 卡" : "每服务 1 卡") +
+        " · 共需 " +
+        required +
+        " 张，当前 " +
+        number("nodes") * number("cards") +
+        " 张";
+      $("pdBudget").style.color = free < 0 ? "#a13114" : "";
+      const detail = ["a", "b"].map((role) => {
+        const m = $("model_" + role).value;
+        const measured =
+          $("gpu").value === "V100" && { "14B": 1.751, "3B": 23.433 }[m];
+        const pool =
+          measured ||
+          Math.floor((number("memory") * 0.9 - profiles.weights[m]) * 100) /
+            100;
+        const cpu = (preset?.cpu ?? number("cpu_us")) * profiles.cpuFactors[m];
+        return (
+          role.toUpperCase() +
+          " · " +
+          (pool > 0 ? pool + " GiB KV" : "显存不足") +
+          " · " +
+          cpu.toFixed(3) +
+          " μs/token"
+        );
+      });
+      const demandMode = $("demand_mode").value;
+      const limited = demandMode === "limited";
+      const purpose = {saturated:"卡运行同类服务", limited:"卡可外租", none:"卡空闲"}[demandMode];
+      $("demandHint").textContent = {
+        saturated:"剩余卡按主营业务的单卡平均收入和计算忙时补齐。出租率 100%，计算利用率由请求决定。",
+        limited:"随机到达、指数租期。仅成功出租的卡时计入收入。",
+        none:"剩余卡只计空闲电费和折旧，不产生收入。"
+      }[demandMode];
+      $("capacity").innerHTML = [
+        number("memory") +
+          " GiB / 卡 · " +
+          (free >= 0 ? "余 " + free + " " + purpose : "缺 " + -free + " 张卡"),
+        ...detail,
+        (separated ? "每服务 1P + 1D" : "每服务一张卡") +
+          "，共需 " +
+          required +
+          " 张。CPU 为主机估计值。",
+        trace === "synthetic"
+          ? "按服务独立生成请求"
+          : "同类服务轮流接收原始请求",
+      ].join("<br>");
+      const fixed = $("pricing").value === "fixed";
+      show("fixed", fixed);
+      for (const k of ["memory_rate", "compute_rate", "traffic_rate"])
+        show(k, !fixed);
+      $("commission").max = 100;
+      const fee = number("fixed"),
+        platform = number("commission") / 100;
+      $("priceHint").textContent = fixed
+        ? "每个分区借满 1 小时，热方付 " +
+          fee +
+          " 元，冷方得 " +
+          (fee * (1 - platform)).toFixed(2) +
+          " 元，平台留 " +
+          (fee * platform).toFixed(2) +
+          " 元。共享按占用时间，分区按预留时间。"
+        : "借费 = 显存占用费 + 计算费 + 传输费。冷方获得 " +
+          (100 - number("commission")) +
+          "%，其余归平台。";
+
+      show("demand", limited);
+      for (const k of ["duration", "wait", "external_busy"])
+        show(k, (limited && number("demand") > 0));
+      show(
+        "seed",
+        ["azure", "synthetic"].includes(trace) || (limited && number("demand") > 0),
+      );
+      if (free < 0) $("capacity").style.color = "#a13114";
+      else $("capacity").style.color = "";
+    }
+    const f = (x) => (x == null ? "—" : x.toFixed(4));
+    const pct = (x) => (x == null ? "—" : (100 * x).toFixed(1) + "%");
+    function table(id, data) {
+      $(id).innerHTML = data
+        .map(
+          (row, i) =>
+            '<tr data-i="' +
+            (i - 1) +
+            '">' +
+            row
+              .map((x) => (i ? "<td>" + x + "</td>" : "<th>" + x + "</th>"))
+              .join("") +
+            "</tr>",
+        )
+        .join("");
+    }
+    function select(i) {
+      clearInterval(timer);
+      $("play").textContent = "播放";
+      current = report.results[i];
+      const r = current;
+      for (const row of $("compare").rows)
+        row.classList.toggle("chosen", +row.dataset.i === i);
+      $("detail").textContent = names[r.mode] + " · 结算";
+      $("money").innerHTML = Object.entries({
+        借方支付: r.fee,
+        出借返还: r.credit,
+        平台留存: r.fee - r.credit,
+        主营收入: r.main_revenue,
+        [r.demand_mode === "saturated" ? "同类服务估算收入" : "外租收入"]: r.external,
+        集群总收入: r.revenue,
+        平台利润: r.profit,
+      })
+        .map(([k, v]) => "<div>" + k + "<b>¥ " + f(v) + "</b></div>")
+        .join("");
+      $("ledger").textContent =
+        "A / B 原租金 " +
+        f(r.rent_a) +
+        " / " +
+        f(r.rent_b) +
+        "，退款 " +
+        f(r.A.refund + r.B.refund) +
+        "。" + choices.demand_mode[r.demand_mode] +
+        "。主营 " + f(r.main_gpus) + " 卡，其他业务 " + f(r.other_gpus) + " 卡，出租率 " + pct(r.rented) +
+        "，每卡收入 / 利润 ¥ " + f(r.revenue_per_gpu) + " / " + f(r.profit_per_gpu) +
+        (r.demand_mode === "limited" ? "，外租接单 " + r.accepted + " / " + r.offered : "") +
+        "，借用请求 " +
+        r.A.loans +
+        "，回收 " +
+        r.recalls +
+        "，待归还 " +
+        r.pending +
+        "。";
+      if (r.mode === "static" && report.config.loan > 0) {
+        $("ledger").textContent +=
+          " 每张冷卡独立预留分区，按整个窗口计费。实际接单 " +
+          r.services
+            .filter((s) => s.name.startsWith("B"))
+            .map((s) => s.name + " " + s.received + " 条")
+            .join("，") +
+          "。";
+      }
+      table("services", [
+        [
+          "服务",
+          "P / D 卡号",
+          r.mode === "static" ? "实际借用关系" : "配对",
+          "完成 / 到达",
+          "达标",
+          r.mode === "static" ? "借入 / 承接" : "借入请求",
+          "借费 / 返还（负）",
+          "退款前成本",
+        ],
+        ...r.services.map((s) => [
+          s.name,
+          s.prefill_gpu + " / " + s.gpu,
+          s.peer || "—",
+          s.completed + " / " + s.arrivals,
+          s.good,
+          s.received || s.loans,
+          f(s.transfer),
+          f(s.cost),
+        ]),
+      ]);
+      table("quality", [
+        [
+          "租户",
+          "完成 / 到达",
+          "达标",
+          "元/达标请求",
+          "TTFT P99 s",
+          "TPOT P99 s",
+          "最大间隔 P99 s",
+          "E2E P99 s",
+        ],
+        ...["A", "B"].map((k) => {
+          const s = r[k];
+          return [
+            k,
+            s.completed + " / " + s.arrivals,
+            s.good,
+            f(s.per_good),
+            f(s.ttft99),
+            f(s.tpot99),
+            f(s.gap99),
+            f(s.e2e99),
+          ];
+        }),
+      ]);
+      $("scrub").max = Math.max(0, r.history.length - 1);
+      $("scrub").value = 0;
+      draw();
+    }
+    function draw() {
+      const h = current.history,
+        ctx = $("chart").getContext("2d");
+      ctx.clearRect(0, 0, 1100, 220);
+      if (!h.length) {
+        $("position").textContent = "窗口内无活动";
+        return;
+      }
+      const max = h.reduce((m, r) => Math.max(m, r[1] + r[3], r[2]), 0.1);
+      const X = (r) =>
+        50 + (1030 * r[0]) / (report.config.seconds + report.config.drain);
+      ctx.font = "15px system-ui";
+      for (let j = 0; j <= 4; j++) {
+        ctx.fillStyle = "#647b74";
+        ctx.fillText(((max * j) / 4).toFixed(1), 0, 205 - j * 47);
+        ctx.fillStyle = "#e4ebe6";
+        ctx.fillRect(50, 200 - j * 47, 1030, 1);
+      }
+      for (let j = 1; j <= 4; j++) {
+        ctx.strokeStyle = ["", "#06745c", "#3c63bf", "#b26016", "#8347aa"][j];
+        ctx.setLineDash(j === 4 ? [9, 6] : []);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (const r of h)
+          ctx.lineTo(X(r), 200 - ((j === 4 ? r[1] + r[3] : r[j]) * 188) / max);
+        ctx.stroke();
+      }
+      const r = h[+$("scrub").value];
+      ctx.fillStyle = "#243b39";
+      ctx.fillRect(X(r), 8, 2, 192);
+      $("position").textContent =
+        r[0] +
+        " s　热总量 " +
+        (r[1] + r[3]).toFixed(4) +
+        "　热本地 " +
+        r[1] +
+        "　B " +
+        r[2] +
+        "　借用 " +
+        r[3] +
+        " GiB　等待队列 " +
+        r[4] +
+        " / " +
+        r[5];
+    }
+    $("scrub").oninput = draw;
+    $("play").onclick = () => {
+      if ($("play").textContent === "暂停") {
+        clearInterval(timer);
+        $("play").textContent = "播放";
+        return;
+      }
+      $("play").textContent = "暂停";
+      $("scrub").value = 0;
+      timer = setInterval(() => {
+        if (+$("scrub").value >= +$("scrub").max) {
+          clearInterval(timer);
+          $("play").textContent = "播放";
+          return;
+        }
+        $("scrub").stepUp();
+        draw();
+      }, 80);
+    };
+    async function run() {
+      $("go").disabled = true;
+      $("status").textContent = "正在回放相同请求流…";
+      try {
+        refresh();
+        if ($("seconds").validity.rangeOverflow)
+          throw Error(
+            "此数据源的到达窗口最长为 " +
+              $("seconds").max +
+              " 秒，请修改窗口长度。",
+          );
+        const params = { cluster: true, trace: $("trace").value };
+        for (const k of Object.keys(config)) {
+          const field = $(k);
+          if (k === "pd" || !field || field.closest("[hidden]")) continue;
+          if (!field.value || !field.validity.valid)
+            throw Error(
+              "请检查 " + field.closest("label")?.firstChild.textContent,
+            );
+          params[k] =
+            choices[k] || k === "trace" ? field.value : field.valueAsNumber;
+        }
+        params.pd = $("pd").value === "yes";
+        params.commission /= 100;
+
+        const d = await (
+          await fetch("/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(params),
+          })
+        ).json();
+        if (d.error) throw Error(d.error);
+        report = d;
+        $("status").textContent =
+          "数据源 " +
+          params.trace +
+          "　·　" +
+          params.nodes * params.cards +
+          (params.pd ? " 卡 · PD 分离 · " : " 卡 · PD 混部 · ") +
+          params.hot +
+          " 热 / " +
+          params.cold +
+          " 冷　·　" +
+          (d.baseline
+            ? "满足 SLO 的最低租金对照为" + names[d.baseline]
+            : "独占对照未满足双方 SLO，暂停经济优越性判定");
+        tableData = [
+          [
+            "方案",
+            "A 成本",
+            "B 成本",
+            "平台收入",
+            "计算利用率",
+            "出租率",
+            "主营达标 token/s/卡",
+            "A 达标率",
+            "B 达标率",
+            "借用费",
+          ],
+          ...d.results.map((r) => [
+            names[r.mode],
+            f(r.A.cost),
+            f(r.B.cost),
+            f(r.revenue),
+            pct(r.util),
+            pct(r.rented),
+            f(r.main_good_tokens_per_gpu_s),
+            pct(r.A.slo),
+            pct(r.B.slo),
+            f(r.fee),
+          ]),
+        ];
+        table("compare", tableData);
+        select(d.results.findIndex((r) => r.mode === "static"));
+      } catch (e) {
+        $("status").textContent =
+          "运行失败：" +
+          e.message +
+          (report ? " 下方保留上次成功运行的结果。" : "");
+      } finally {
+        $("go").disabled = false;
+      }
+    }
+    $("compare").onclick = (e) => {
+      const i = +e.target.closest("tr")?.dataset.i;
+      if (i >= 0) select(i);
+    };
+    function save(name, data) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([data]));
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    $("save").onclick = () =>
+      report && save("simulation.json", JSON.stringify(report));
+    $("csv").onclick = () =>
+      report &&
+      save(
+        "comparison.csv",
+        "\ufeff" + tableData.map((r) => r.join(",")).join("\n"),
+      );
+    $("bill").onclick = () => {
+      if (!current) return;
+      const keys = [...new Set(current.requests.flatMap(Object.keys))];
+      save(
+        current.mode + ".csv",
+        [keys, ...current.requests.map((r) => keys.map((k) => r[k]))]
+          .map((r) => r.join(","))
+          .join("\n"),
+      );
+    };
+    $("go").onclick = run;
+    $("reset").onclick = () => {
+      init();
+      run();
+    };
+    fetch("/defaults")
+      .then((r) => r.json())
+      .then((d) => {
+        profiles = d;
+        config = d.config;
+        init();
+        $("ref").textContent =
+          "xMaaS 图 9 小时样本中位数 · SM " +
+          d.xmaas.sm_util.toFixed(2) +
+          "% · 物理显存 " +
+          d.xmaas.gpu_mem_util.toFixed(2) +
+          "% · KV 池 " +
+          d.xmaas.kv_cache_util.toFixed(2) +
+          "%。仅作参考。价格、集群需求和速度倍率均为假设。";
+        run();
+      });
+  </script>
+</html>
