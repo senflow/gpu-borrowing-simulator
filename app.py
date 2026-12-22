@@ -31,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/defaults":
             self.reply(
                 {
-                    "config": dict(DEFAULT, cluster=True, pricing="fixed"),
+                    "config": dict(DEFAULT, cluster=True, pricing="fixed", traffic_rate=0),
                     "xmaas": reference(),
                     "presets": PRESETS,
                     "weights": {k: v[0] for k, v in MODELS.items()},
